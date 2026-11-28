@@ -1,0 +1,144 @@
+#!/bin/bash
+# ==============================================================================
+# LPS / UFRJ - setdockeruser (add-docker-user)
+# Administrative CLI tool to manage user memberships in the 'docker' group
+# RESTRICTED: Accessible only by root and members of sudo (cluster)
+# ==============================================================================
+set -euo pipefail
+
+# ANSI Color Codes
+C_RESET="\033[0m"
+C_BOLD="\033[1m"
+C_RED="\033[31m"
+C_GREEN="\033[32m"
+C_YELLOW="\033[33m"
+C_BLUE="\033[34m"
+C_CYAN="\033[36m"
+
+# 1. Security Check: Restrict execution to root or sudoers
+CALLER_UID=$(id -u)
+if [ "$CALLER_UID" -ne 0 ]; then
+    echo -e "${C_RED}❌ Access Denied: 'setdockeruser' can only be executed by root or via sudo.${C_RESET}" >&2
+    exit 1
+fi
+
+# Ensure docker group exists
+groupadd -f docker
+
+# Header
+show_header() {
+    echo -e "${C_CYAN}${C_BOLD}==============================================================================${C_RESET}"
+    echo -e "${C_CYAN}${C_BOLD}🐳 LPS / UFRJ - Docker User Group Manager${C_RESET}"
+    echo -e "${C_CYAN}${C_BOLD}==============================================================================${C_RESET}"
+}
+
+list_docker_users() {
+    show_header
+    echo -e "${C_BOLD}Users currently in the 'docker' group:${C_RESET}"
+    MEMBERS=$(getent group docker | awk -F: '{print $4}')
+    if [ -z "$MEMBERS" ]; then
+        echo -e "   ${C_YELLOW}(No users currently assigned to docker group)${C_RESET}\n"
+    else
+        IFS=',' read -ra USER_LIST <<< "$MEMBERS"
+        for u in "${USER_LIST[@]}"; do
+            echo -e "   • ${C_GREEN}${u}${C_RESET}"
+        done
+        echo ""
+    fi
+    exit 0
+}
+
+remove_docker_user() {
+    local user="$1"
+    show_header
+    if ! getent passwd "$user" >/dev/null 2>&1; then
+        echo -e "${C_RED}❌ Error: User '$user' does not exist in local accounts or LDAP.${C_RESET}" >&2
+        exit 1
+    fi
+
+    if gpasswd -d "$user" docker >/dev/null 2>&1; then
+        echo -e "${C_GREEN}✅ User '${user}' removed from 'docker' group successfully.${C_RESET}\n"
+    else
+        echo -e "${C_YELLOW}⚠️  User '${user}' was not in the 'docker' group.${C_RESET}\n"
+    fi
+    exit 0
+}
+
+add_user_to_docker() {
+    local user="$1"
+    # Validate user exists (local or LDAP)
+    if ! getent passwd "$user" >/dev/null 2>&1; then
+        echo -e "${C_RED}❌ Error: User '$user' does not exist (not found in /etc/passwd or LDAP).${C_RESET}" >&2
+        return 1
+    fi
+
+    # Check if already in group
+    if id -nG "$user" 2>/dev/null | grep -qw "docker"; then
+        echo -e "   ${C_YELLOW}ℹ️ User '${user}' is already a member of the 'docker' group.${C_RESET}"
+        return 0
+    fi
+
+    usermod -aG docker "$user"
+    echo -e "   ${C_GREEN}+ User '${user}' successfully added to the 'docker' group.${C_RESET}"
+    return 0
+}
+
+# Parse Arguments
+ACTION="add"
+TARGET_USERS=()
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --list|-l)
+            list_docker_users
+            ;;
+        --remove|-r|--delete|-d)
+            if [ -n "${2:-}" ]; then
+                remove_docker_user "$2"
+            else
+                echo -e "${C_RED}❌ Error: Please specify a username to remove.${C_RESET}" >&2
+                exit 1
+            fi
+            ;;
+        --help|-h)
+            show_header
+            echo -e "Usage:"
+            echo -e "  sudo setdockeruser <username> [username2 ...]"
+            echo -e "  sudo setdockeruser --list"
+            echo -e "  sudo setdockeruser --remove <username>"
+            echo -e "  sudo setdockeruser          (interactive mode)\n"
+            exit 0
+            ;;
+        *)
+            TARGET_USERS+=("$1")
+            shift
+            ;;
+    esac
+done
+
+show_header
+
+# Interactive mode if no users supplied
+if [ ${#TARGET_USERS[@]} -eq 0 ]; then
+    read -r -p "Enter username to add to 'docker' group: " input_user
+    if [ -z "$input_user" ]; then
+        echo -e "${C_RED}❌ Operation cancelled. Username cannot be empty.${C_RESET}" >&2
+        exit 1
+    fi
+    TARGET_USERS=("$input_user")
+fi
+
+ADDED_COUNT=0
+for u in "${TARGET_USERS[@]}"; do
+    if add_user_to_docker "$u"; then
+        ADDED_COUNT=$((ADDED_COUNT + 1))
+    fi
+done
+
+if [ $ADDED_COUNT -gt 0 ]; then
+    echo -e "\n${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
+    echo -e "${C_YELLOW}⚠️  Notice for affected users:${C_RESET}"
+    echo -e "   Group changes will take effect on their next login session, or by running:"
+    echo -e "   ${C_CYAN}newgrp docker${C_RESET}"
+    echo -e "${C_BOLD}------------------------------------------------------------------------------${C_RESET}\n"
+fi

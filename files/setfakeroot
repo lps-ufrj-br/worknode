@@ -1,0 +1,85 @@
+#!/bin/bash
+# ==============================================================================
+# LPS / UFRJ - setfakeroot (configure-singularity)
+# Administrative CLI tool to map and sync Singularity fakeroot for LDAP users
+# RESTRICTED: Accessible only by root and members of sudo (cluster)
+# ==============================================================================
+set -euo pipefail
+
+# ANSI Color Codes
+C_RESET="\033[0m"
+C_BOLD="\033[1m"
+C_RED="\033[31m"
+C_GREEN="\033[32m"
+C_YELLOW="\033[33m"
+C_BLUE="\033[34m"
+C_CYAN="\033[36m"
+
+# 1. Security Check: Restrict execution to root or sudoers
+CALLER_UID=$(id -u)
+if [ "$CALLER_UID" -ne 0 ]; then
+    echo -e "${C_RED}❌ Access Denied: 'setfakeroot' can only be executed by root or via sudo.${C_RESET}" >&2
+    exit 1
+fi
+
+echo -e "${C_CYAN}${C_BOLD}==============================================================================${C_RESET}"
+echo -e "${C_CYAN}${C_BOLD}👥 LPS / UFRJ - Singularity Fakeroot User Synchronization${C_RESET}"
+echo -e "${C_CYAN}${C_BOLD}==============================================================================${C_RESET}"
+
+if ! command -v singularity &>/dev/null && ! command -v apptainer &>/dev/null; then
+    echo -e "${C_RED}❌ Error: Singularity/Apptainer is not installed.${C_RESET}" >&2
+    exit 1
+fi
+
+CONTAINER_CMD="singularity"
+if ! command -v singularity &>/dev/null && command -v apptainer &>/dev/null; then
+    CONTAINER_CMD="apptainer"
+fi
+
+touch /etc/subuid /etc/subgid
+
+SUB_START=100000
+COUNT=65536
+SYNC_COUNT=0
+SKIP_COUNT=0
+
+# Determine the highest currently mapped subuid to prevent collisions
+LAST_SUBUID=$(awk -F: 'BEGIN{max=100000} {if ($2+0 > max) max=$2} END{print max}' /etc/subuid 2>/dev/null || echo 100000)
+if [ "$LAST_SUBUID" -ge "$SUB_START" ]; then
+    SUB_START=$((LAST_SUBUID + COUNT))
+fi
+
+echo -e "${C_BLUE}ℹ️ Querying domain accounts from LDAP (UID >= 1000)...${C_RESET}"
+
+# Fetch all domain users from passwd/LDAP
+while IFS=: read -r username _ uid _ _ _ _; do
+    if [ -z "$username" ] || [ -z "$uid" ]; then
+        continue
+    fi
+
+    # Filter normal user accounts (exclude system accounts and nobody)
+    if [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] && [ "$username" != "nobody" ]; then
+        # Check if already present in /etc/subuid
+        if ! grep -q "^${username}:" /etc/subuid 2>/dev/null; then
+            echo "${username}:${SUB_START}:${COUNT}" >> /etc/subuid
+            echo "${username}:${SUB_START}:${COUNT}" >> /etc/subgid
+            SUB_START=$((SUB_START + COUNT))
+        fi
+
+        # Register in Singularity fakeroot database
+        if $CONTAINER_CMD config fakeroot --add "$username" >/dev/null 2>&1; then
+            SYNC_COUNT=$((SYNC_COUNT + 1))
+            echo -e "   ${C_GREEN}+${C_RESET} Synchronized fakeroot: ${C_BOLD}${username}${C_RESET} (UID: $uid)"
+        else
+            SKIP_COUNT=$((SKIP_COUNT + 1))
+        fi
+    fi
+done < <(getent passwd)
+
+echo -e "\n${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
+echo -e "📊 Synchronization Summary:"
+echo -e "   • Users configured : ${C_GREEN}${SYNC_COUNT}${C_RESET}"
+echo -e "   • Users up-to-date : ${C_BLUE}${SKIP_COUNT}${C_RESET}"
+echo -e "   • Engine           : ${C_BOLD}${CONTAINER_CMD}${C_RESET}"
+echo -e "${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
+echo -e "${C_GREEN}${C_BOLD}✅ Singularity fakeroot synchronization completed successfully!${C_RESET}\n"
