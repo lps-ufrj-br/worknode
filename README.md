@@ -2,7 +2,6 @@
 
 [![Debian 13](https://img.shields.io/badge/Debian-13%20Trixie-A81D33?style=flat&logo=debian&logoColor=white)](https://www.debian.org/)
 [![Slurm](https://img.shields.io/badge/Slurm-slurmd%20worker-00599C?style=flat)](https://slurm.schedmd.com/)
-[![CGroups v2](https://img.shields.io/badge/Linux-CGroups%20v2-FCC624?style=flat&logo=linux&logoColor=black)](https://docs.kernel.org/admin-guide/cgroup-v2.html)
 [![Singularity](https://img.shields.io/badge/Container-SingularityCE-1E88E5?style=flat)](https://sylabs.io/singularity/)
 [![Docker](https://img.shields.io/badge/Container-Docker%20CE-2496ED?style=flat&logo=docker&logoColor=white)](https://www.docker.com/)
 
@@ -15,38 +14,6 @@ Unlike legacy nodes, all scripts and configurations have been modernized for:
 * **Zero Debconf Dialogs:** 100% non-interactive installation for Kerberos and LDAP.
 * **Official Sylabs SingularityCE:** Pre-built `.deb` package with automated fakeroot mapping for LDAP users.
 
----
-
-## 📁 Repository Structure
-
-```text
-worknode/
-├── Makefile                        # Main orchestration targets with interactive prompts
-├── README.md                       # Comprehensive documentation and manual guide
-├── PROPOSTA.md                     # Technical specification and tasks
-├── config.env                      # Local node environment variables
-├── .gitignore                      # Git ignored patterns
-├── scripts/
-│   ├── 01_setup_network.sh         # Private static network 10.1.1.x, hostname & setnode
-│   ├── 02_install_base.sh          # Sysctl, resilient NFS mounts, silent Kerberos/LDAP & SSHD
-│   ├── 03_install_slurmd.sh        # slurmd daemon, munge key, cgroups v2 & pam_slurm_adopt
-│   ├── 04_install_singularity.sh   # Sylabs SingularityCE & domain fakeroot
-│   ├── 05_install_docker.sh        # Docker CE, log rotation & startup cleanup service
-│   ├── 06_install_cuda.sh          # NVIDIA drivers & CUDA Toolkit (optional if GPU)
-│   └── 07_configure_gpu_toolkit.sh # NVIDIA Container Toolkit for Docker (optional if GPU)
-├── files/
-│   ├── setnode                     # Restricted administrative IP & hostname changer
-│   ├── 60-lps-sshd.conf            # SSH server drop-in (/etc/ssh/sshd_config.d/)
-│   ├── timesyncd.conf              # NTP configuration
-│   ├── krb5.conf                   # Kerberos client template
-│   ├── nslcd.conf                  # LDAP client template
-│   └── slurm/
-│       ├── slurmd.service          # Systemd unit for slurmd worker
-│       ├── cgroup.conf             # Resource isolation via CGroups v2
-│       └── gres.conf               # Generic Resources for GPU autodetection
-└── tests/
-    └── test_in_docker.sh           # Automated Docker validation in Debian 13 (Trixie)
-```
 
 ---
 
