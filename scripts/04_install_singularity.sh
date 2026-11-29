@@ -13,8 +13,8 @@ if [ -f "$WORK_DIR/config.env" ]; then
     source "$WORK_DIR/config.env"
 fi
 
-SINGULARITY_VERSION="${SINGULARITY_VERSION:-4.2.1}"
-GO_VERSION="${GO_VERSION:-1.22.8}"
+SINGULARITY_VERSION="${SINGULARITY_VERSION:-4.6.0}"
+GO_VERSION="${GO_VERSION:-1.25.1}"
 
 echo "=============================================================================="
 echo "📦 [Step 4/7] Compiling & Installing SingularityCE v${SINGULARITY_VERSION} from Source"
@@ -22,7 +22,7 @@ echo "==========================================================================
 
 export DEBIAN_FRONTEND=noninteractive
 
-# 1. Install build dependencies and tools
+# 1. Install build dependencies and libraries
 echo "🔧 Installing build dependencies and libraries..."
 apt-get update -y
 apt-get install -y \
@@ -45,14 +45,32 @@ apt-get install -y \
 # Install libsubid-dev if available in Debian 13
 apt-get install -y libsubid-dev 2>/dev/null || true
 
-# 2. Install Go (Golang) compiler
-if ! command -v go &>/dev/null || [ "$(go version | awk '{print $3}' | tr -d 'go')" != "$GO_VERSION" ]; then
-    echo "🐹 Installing Go compiler (v${GO_VERSION})..."
+# 2. Install modern Go (Golang) compiler (at least v1.25 required by Singularity v4.6+)
+NEED_GO=true
+if command -v go &>/dev/null; then
+    CURRENT_GO=$(go version | awk '{print $3}' | sed 's/go//')
+    # Compare major/minor version
+    CURRENT_MAJOR=$(echo "$CURRENT_GO" | cut -d'.' -f1)
+    CURRENT_MINOR=$(echo "$CURRENT_GO" | cut -d'.' -f2)
+    REQ_MAJOR=1
+    REQ_MINOR=25
+    if [ "$CURRENT_MAJOR" -gt "$REQ_MAJOR" ] || { [ "$CURRENT_MAJOR" -eq "$REQ_MAJOR" ] && [ "$CURRENT_MINOR" -ge "$REQ_MINOR" ]; }; then
+        echo "✔ Existing Go ($CURRENT_GO) satisfies requirement (>= 1.25)."
+        NEED_GO=false
+    fi
+fi
+
+if [ "$NEED_GO" = "true" ]; then
+    echo "🐹 Installing official Go compiler (v${GO_VERSION})..."
     GO_TAR="go${GO_VERSION}.linux-amd64.tar.gz"
     wget -q --show-progress -O "/tmp/${GO_TAR}" "https://dl.google.com/go/${GO_TAR}"
     rm -rf /usr/local/go
     tar -C /usr/local -xzf "/tmp/${GO_TAR}"
     rm -f "/tmp/${GO_TAR}"
+
+    # Create global symlinks in /usr/bin so sudo and all subshells find Go
+    ln -sf /usr/local/go/bin/go /usr/bin/go
+    ln -sf /usr/local/go/bin/gofmt /usr/bin/gofmt
 fi
 
 export PATH="/usr/local/go/bin:${PATH}"
@@ -73,6 +91,7 @@ cd "singularity-ce-${SINGULARITY_VERSION}"
 
 # 4. Configure, compile, and install
 echo "⚙️ Configuring build (mconfig)..."
+export PATH="/usr/local/go/bin:${PATH}"
 ./mconfig --prefix=/usr/local
 
 echo "🔨 Compiling SingularityCE (this may take 2-4 minutes)..."
