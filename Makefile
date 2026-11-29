@@ -125,12 +125,20 @@ docker: check-root ## [Step 5] Install Docker CE & maintenance cleanup
 	@./$(SCRIPTS_DIR)/05_install_docker.sh
 
 .PHONY: cuda
-cuda: check-root ## [Step 6] Install NVIDIA Drivers & CUDA Toolkit (optional)
-	@./$(SCRIPTS_DIR)/06_install_cuda.sh
+cuda: check-root ## [Step 6] Install NVIDIA Drivers & CUDA Toolkit (optional, pass FORCE=true to force)
+	@if [ "$(FORCE)" = "true" ] || [ "$(FORCE_CUDA)" = "true" ]; then \
+		./$(SCRIPTS_DIR)/06_install_cuda.sh --force; \
+	else \
+		./$(SCRIPTS_DIR)/06_install_cuda.sh; \
+	fi
 
 .PHONY: gpu-toolkit
-gpu-toolkit: check-root ## [Step 7] Configure NVIDIA Container Toolkit for Docker (optional)
-	@./$(SCRIPTS_DIR)/07_configure_gpu_toolkit.sh
+gpu-toolkit: check-root ## [Step 7] Configure NVIDIA Container Toolkit for Docker (pass FORCE=true to force)
+	@if [ "$(FORCE)" = "true" ] || [ "$(FORCE_CUDA)" = "true" ]; then \
+		./$(SCRIPTS_DIR)/07_configure_gpu_toolkit.sh --force; \
+	else \
+		./$(SCRIPTS_DIR)/07_configure_gpu_toolkit.sh; \
+	fi
 
 # ------------------------------------------------------------------------------
 # Administrative Utilities:
