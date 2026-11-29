@@ -27,6 +27,9 @@ echo "🔧 Installing build dependencies and libraries..."
 apt-get update -y
 apt-get install -y \
     build-essential \
+    autoconf \
+    automake \
+    libtool \
     libseccomp-dev \
     libfuse3-dev \
     pkg-config \
