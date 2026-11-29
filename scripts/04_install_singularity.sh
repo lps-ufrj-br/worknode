@@ -28,6 +28,7 @@ apt-get update -y
 apt-get install -y \
     build-essential \
     libseccomp-dev \
+    libfuse3-dev \
     pkg-config \
     uidmap \
     squashfs-tools \
@@ -40,7 +41,10 @@ apt-get install -y \
     zlib1g-dev \
     libglib2.0-dev \
     fuse3 \
-    fuse2fs
+    fuse2fs || {
+        echo "⚠️ Fallback: installing libfuse-dev if libfuse3-dev is alternative..."
+        apt-get install -y libfuse-dev || true
+    }
 
 # Install libsubid-dev if available in Debian 13
 apt-get install -y libsubid-dev 2>/dev/null || true
