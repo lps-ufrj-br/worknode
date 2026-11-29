@@ -1,7 +1,7 @@
 #!/bin/bash
 # ==============================================================================
 # LPS / UFRJ - 04_install_singularity.sh
-# Debian 13 (Trixie) - Singularity / Apptainer Installation & setfakeroot
+# Debian 13 (Trixie) - Download, Compile & Install SingularityCE from Source
 # ==============================================================================
 set -euo pipefail
 
@@ -14,58 +14,86 @@ if [ -f "$WORK_DIR/config.env" ]; then
 fi
 
 SINGULARITY_VERSION="${SINGULARITY_VERSION:-4.2.1}"
+GO_VERSION="${GO_VERSION:-1.22.8}"
 
 echo "=============================================================================="
-echo "📦 [Step 4/7] Installing Singularity / Apptainer (Debian 13)"
+echo "📦 [Step 4/7] Compiling & Installing SingularityCE v${SINGULARITY_VERSION} from Source"
 echo "=============================================================================="
 
 export DEBIAN_FRONTEND=noninteractive
 
-# 1. Install prerequisites (Debian 13 Trixie uses libfuse3-4 or fuse3 instead of libfuse3-3)
-echo "📦 Installing container and FUSE prerequisites..."
+# 1. Install build dependencies and tools
+echo "🔧 Installing build dependencies and libraries..."
 apt-get update -y
 apt-get install -y \
-    ca-certificates curl wget \
-    squashfs-tools uidmap \
-    cryptsetup-bin fuse3 \
-    || apt-get install -y ca-certificates curl wget squashfs-tools uidmap
+    build-essential \
+    libseccomp-dev \
+    pkg-config \
+    uidmap \
+    squashfs-tools \
+    squashfs-tools-ng \
+    cryptsetup \
+    git \
+    wget \
+    curl \
+    tar \
+    zlib1g-dev \
+    libglib2.0-dev \
+    fuse3 \
+    fuse2fs
 
-# Install libfuse3-4 if present in Trixie, fallback to libfuse3-3 on older releases
-apt-get install -y libfuse3-4 2>/dev/null || apt-get install -y libfuse3-3 2>/dev/null || true
+# Install libsubid-dev if available in Debian 13
+apt-get install -y libsubid-dev 2>/dev/null || true
 
-# 2. Prefer distribution package if available (apptainer / singularity-container)
-INSTALLED=false
-
-echo "🔍 Checking for native distribution packages..."
-if apt-get install -y apptainer 2>/dev/null; then
-    echo "✔ Native Apptainer installed successfully via apt."
-    INSTALLED=true
-elif apt-get install -y singularity-container 2>/dev/null; then
-    echo "✔ Native singularity-container installed successfully via apt."
-    INSTALLED=true
+# 2. Install Go (Golang) compiler
+if ! command -v go &>/dev/null || [ "$(go version | awk '{print $3}' | tr -d 'go')" != "$GO_VERSION" ]; then
+    echo "🐹 Installing Go compiler (v${GO_VERSION})..."
+    GO_TAR="go${GO_VERSION}.linux-amd64.tar.gz"
+    wget -q --show-progress -O "/tmp/${GO_TAR}" "https://dl.google.com/go/${GO_TAR}"
+    rm -rf /usr/local/go
+    tar -C /usr/local -xzf "/tmp/${GO_TAR}"
+    rm -f "/tmp/${GO_TAR}"
 fi
 
-# 3. Fallback to Sylabs GitHub Release if native package not installed
-if [ "$INSTALLED" = "false" ]; then
-    TMP_DEB="/tmp/singularity-ce_${SINGULARITY_VERSION}_amd64.deb"
-    URL="https://github.com/sylabs/singularity/releases/download/v${SINGULARITY_VERSION}/singularity-ce_${SINGULARITY_VERSION}-bookworm_amd64.deb"
+export PATH="/usr/local/go/bin:${PATH}"
+echo "✔ Using Go: $(go version)"
 
-    echo "📥 Downloading SingularityCE package from Sylabs releases..."
-    if wget -q --show-progress -O "$TMP_DEB" "$URL"; then
-        if [ -s "$TMP_DEB" ]; then
-            dpkg -i "$TMP_DEB" || apt-get install -f -y || true
-            rm -f "$TMP_DEB"
-            INSTALLED=true
-        fi
-    fi
+# 3. Download official SingularityCE release tarball
+BUILD_DIR="/tmp/singularity_build"
+mkdir -p "$BUILD_DIR"
+cd "$BUILD_DIR"
+
+TARBALL="singularity-ce-${SINGULARITY_VERSION}.tar.gz"
+URL="https://github.com/sylabs/singularity/releases/download/v${SINGULARITY_VERSION}/${TARBALL}"
+
+echo "📥 Downloading SingularityCE source tarball from ${URL}..."
+wget -q --show-progress -O "$TARBALL" "$URL"
+tar -xzf "$TARBALL"
+cd "singularity-ce-${SINGULARITY_VERSION}"
+
+# 4. Configure, compile, and install
+echo "⚙️ Configuring build (mconfig)..."
+./mconfig --prefix=/usr/local
+
+echo "🔨 Compiling SingularityCE (this may take 2-4 minutes)..."
+make -C ./builddir -j"$(nproc)"
+
+echo "📥 Installing SingularityCE binaries to /usr/local..."
+make -C ./builddir install
+
+# Clean temporary build directory
+cd "$SCRIPT_DIR"
+rm -rf "$BUILD_DIR"
+
+# 5. Verify Singularity binary
+if command -v singularity &>/dev/null; then
+    echo "✔ Singularity installed successfully: $(singularity --version)"
+else
+    echo "❌ Error: singularity command not found in PATH."
+    exit 1
 fi
 
-# Ensure 'singularity' command points to apptainer if apptainer was installed
-if command -v apptainer &>/dev/null && ! command -v singularity &>/dev/null; then
-    ln -sf "$(command -v apptainer)" /usr/local/bin/singularity
-fi
-
-# 4. Deploy administrative tool setfakeroot (/usr/local/sbin/setfakeroot)
+# 6. Deploy administrative tool setfakeroot (/usr/local/sbin/setfakeroot)
 echo "🚀 Deploying restricted administrative tool /usr/local/sbin/setfakeroot..."
 if [ -f "$WORK_DIR/files/setfakeroot" ]; then
     cp "$WORK_DIR/files/setfakeroot" /usr/local/sbin/setfakeroot
@@ -74,9 +102,9 @@ if [ -f "$WORK_DIR/files/setfakeroot" ]; then
     ln -sf /usr/local/sbin/setfakeroot /usr/local/sbin/configure-singularity
 fi
 
-# 5. Run fakeroot synchronization for current domain users
+# 7. Run fakeroot synchronization for current domain users
 if [ -x /usr/local/sbin/setfakeroot ]; then
     /usr/local/sbin/setfakeroot || true
 fi
 
-echo "✅ Singularity / Apptainer and setfakeroot utility installed successfully!"
+echo "✅ SingularityCE v${SINGULARITY_VERSION} compiled and configured successfully!"
