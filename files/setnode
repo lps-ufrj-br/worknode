@@ -136,10 +136,13 @@ iface $IFACE inet static
     dns-search $DOMAIN
 EOF
 
+# 6. Apply networking immediately
 # 6. Stop DHCP clients & Apply networking immediately
 if [ ! -f /.dockerenv ]; then
+    echo -e "${C_BLUE}🔄 Applying network changes to $IFACE...${C_RESET}"
     echo -e "${C_BLUE}🔄 Stopping any DHCP clients and releasing dynamic leases...${C_RESET}"
     
+    # Flush existing IP addresses on the interface to avoid secondary/stale IPs (e.g. 10.1.1.13)
     # Kill and release dhclient / dhcpcd / systemd-networkd leases on the interface
     dhclient -r "$IFACE" 2>/dev/null || true
     killall dhclient 2>/dev/null || true
@@ -157,6 +160,7 @@ if [ ! -f /.dockerenv ]; then
     # Flush all existing IP addresses (including secondary dynamic lease)
     ip addr flush dev "$IFACE" 2>/dev/null || true
     
+    # Assign the new IP and default route immediately via iproute2
     # Assign the new static IP and default route immediately via iproute2
     ip addr add "$NEW_IP/$NETMASK" dev "$IFACE" 2>/dev/null || true
     ip link set dev "$IFACE" up 2>/dev/null || true

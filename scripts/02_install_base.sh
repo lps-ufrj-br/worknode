@@ -41,13 +41,21 @@ sysctl -p 2>/dev/null || true
 echo "🔄 Updating package index and installing base packages..."
 apt-get update -y
 apt-get install -y \
+    locales \
     nfs-common \
     htop screen tmux rsync curl wget vim git pciutils \
     libpam-mkhomedir debconf-utils \
     python3 python3-pip python3-venv python-is-python3
 
+# Configure and generate UTF-8 locales to prevent SSH setlocale warnings
+echo "🌐 Configuring system locales (en_US.UTF-8, pt_BR.UTF-8)..."
+sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen 2>/dev/null || true
+sed -i 's/^# *\(pt_BR.UTF-8 UTF-8\)/\1/' /etc/locale.gen 2>/dev/null || true
+locale-gen 2>/dev/null || true
+update-locale LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 2>/dev/null || true
+
 # 3. Resilient NFS Mounts in /etc/fstab
-echo "💾 Configuring NFS mounts with boot hang protection (_netdev,nofail)..."
+echo "💾 Configuring NFS mounts with boot hang protection (_netdev,nofail,nolock)..."
 mkdir -p /mnt/market_place
 mkdir -p /mnt/shared/storage03/projects
 mkdir -p /home
@@ -56,7 +64,7 @@ add_fstab_entry() {
     local share="$1"
     local mountpoint="$2"
     if ! grep -qs "$mountpoint" /etc/fstab; then
-        echo "$share $mountpoint nfs _netdev,nofail,rsize=32768,wsize=32768,bg,intr,sync 0 0" >> /etc/fstab
+        echo "$share $mountpoint nfs _netdev,nofail,nolock,timeo=14,retrans=2,rsize=32768,wsize=32768,bg,intr,sync 0 0" >> /etc/fstab
         echo "   + Added $mountpoint"
     fi
 }
@@ -66,6 +74,14 @@ add_fstab_entry "$NFS_PROJECTS" "/mnt/shared/storage03/projects"
 add_fstab_entry "$NFS_HOMES" "/home"
 
 mount -a 2>/dev/null || true
+
+# Configure short systemd timeout for unmounting network shares during shutdown/reboot
+mkdir -p /etc/systemd/system.conf.d
+cat << 'EOF' > /etc/systemd/system.conf.d/50-nfs-shutdown.conf
+[Manager]
+DefaultTimeoutStopSec=10s
+EOF
+systemctl daemon-reload 2>/dev/null || true
 
 # 4. Silent Debconf Preseeding for Kerberos & LDAP
 echo "🤫 Preseeding Debconf for silent non-interactive installation..."
