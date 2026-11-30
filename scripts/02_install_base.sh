@@ -44,7 +44,7 @@ apt-get install -y \
     nfs-common \
     htop screen tmux rsync curl wget vim git pciutils \
     libpam-mkhomedir debconf-utils \
-    python3 python3-pip python3-venv python3-is-python
+    python3 python3-pip python3-venv python-is-python3
 
 # 3. Resilient NFS Mounts in /etc/fstab
 echo "💾 Configuring NFS mounts with boot hang protection (_netdev,nofail)..."
