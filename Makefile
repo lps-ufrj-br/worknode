@@ -36,7 +36,7 @@ help: ## Display this help menu with instructions and available targets
 	@echo "🛠️  LPS Worknode (Caloba Compute Worker) - Debian 13 Installation & Setup"
 	@echo "=============================================================================="
 	@echo "🚀 Main Operations:"
-	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "install" "Interactive automated installation (steps 1 through 8)"
+	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "install" "Interactive automated installation (steps 1 through 7)"
 	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "reboot" "Reboot machine to apply kernel and system service updates"
 	@echo ""
 	@echo "📋 Step-by-Step Installation:"
@@ -47,7 +47,6 @@ help: ## Display this help menu with instructions and available targets
 	@printf "  $(C_GREEN)%-20s$(C_RESET) %s\n" "[Step 5] docker" "Install Docker CE, configure log rotation & cleanup service"
 	@printf "  $(C_YELLOW)%-20s$(C_RESET) %s\n" "[Step 6] cuda" "Install NVIDIA Drivers & CUDA Toolkit (optional if GPU)"
 	@printf "  $(C_YELLOW)%-20s$(C_RESET) %s\n" "[Step 7] gpu-toolkit" "Configure NVIDIA Container Toolkit for Docker (optional if GPU)"
-	@printf "  $(C_GREEN)%-20s$(C_RESET) %s\n" "[Step 8] python" "Install standalone Python 3.10 and pip"
 	@echo ""
 	@echo "🔧 Administrative Utilities:"
 	@printf "  $(C_BLUE)%-20s$(C_RESET) %s\n" "setnode" "Run restricted utility to safely reconfigure Hostname and IP"
@@ -96,7 +95,6 @@ install: check-root ## Run the complete setup sequentially (Steps 1 to 7)
 	@./$(SCRIPTS_DIR)/05_install_docker.sh
 	@./$(SCRIPTS_DIR)/06_install_cuda.sh
 	@./$(SCRIPTS_DIR)/07_configure_gpu_toolkit.sh
-	@./$(SCRIPTS_DIR)/08_install_python.sh
 	@echo ""
 	@echo "=============================================================================="
 	@echo "🎉 Worknode installation complete! Please reboot (sudo make reboot)."
@@ -141,10 +139,6 @@ gpu-toolkit: check-root ## [Step 7] Configure NVIDIA Container Toolkit for Docke
 	else \
 		./$(SCRIPTS_DIR)/07_configure_gpu_toolkit.sh; \
 	fi
-
-.PHONY: python
-python: check-root ## [Step 8] Install Python 3.10 and pip
-	@./$(SCRIPTS_DIR)/08_install_python.sh
 
 # ------------------------------------------------------------------------------
 # Administrative Utilities:

@@ -25,7 +25,7 @@ You can run the full automated setup or execute individual phases:
 # Display help and all available targets
 make help
 
-# Run complete interactive installation (steps 1 through 8, handling GPU detection)
+# Run complete interactive installation (steps 1 through 7, handling GPU detection)
 sudo make install
 
 # Or execute specific steps individually:
@@ -36,7 +36,6 @@ sudo make singularity       # [Step 4] Install Sylabs SingularityCE & domain fak
 sudo make docker            # [Step 5] Install Docker CE & maintenance cleanup
 sudo make cuda              # [Step 6] Install NVIDIA Drivers & CUDA Toolkit (optional)
 sudo make gpu-toolkit       # [Step 7] Configure NVIDIA Container Toolkit for Docker (optional)
-sudo make python            # [Step 8] Install Python 3.10 and pip
 
 # 🔧 Administrative Utilities:
 sudo setnode                # Safely change node Hostname and IP address (root/cluster only)
