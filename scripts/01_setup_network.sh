@@ -84,4 +84,24 @@ if [ -f "$WORK_DIR/files/setnode" ]; then
     chown root:root /usr/local/sbin/setnode
 fi
 
+# 7. Stop DHCP clients & Apply networking immediately if not in container
+if [ ! -f /.dockerenv ]; then
+    echo "🔄 Stopping DHCP clients and clearing dynamic leases..."
+    dhclient -r "$IFACE" 2>/dev/null || true
+    killall dhclient 2>/dev/null || true
+    killall dhcpcd 2>/dev/null || true
+    systemctl stop systemd-networkd 2>/dev/null || true
+    systemctl disable systemd-networkd 2>/dev/null || true
+    systemctl stop NetworkManager 2>/dev/null || true
+    systemctl disable NetworkManager 2>/dev/null || true
+    rm -f /var/lib/dhcp/dhclient*.leases /var/lib/NetworkManager/*.lease 2>/dev/null || true
+
+    echo "🔄 Applying static network changes to $IFACE..."
+    ip addr flush dev "$IFACE" 2>/dev/null || true
+    ip addr add "$NODE_IP/$NETMASK" dev "$IFACE" 2>/dev/null || true
+    ip link set dev "$IFACE" up 2>/dev/null || true
+    ip route add default via "$GATEWAY" dev "$IFACE" 2>/dev/null || true
+    systemctl restart networking 2>/dev/null || ifreload -a 2>/dev/null || true
+fi
+
 echo "✅ Network, hostname, sudo and setnode utility setup completed!"

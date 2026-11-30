@@ -136,15 +136,34 @@ iface $IFACE inet static
     dns-search $DOMAIN
 EOF
 
-# 6. Apply networking & Restart slurmd
+# 6. Stop DHCP clients & Apply networking immediately
 if [ ! -f /.dockerenv ]; then
-    echo -e "${C_BLUE}🔄 Restarting networking services...${C_RESET}"
-    systemctl restart networking 2>/dev/null || ifreload -a 2>/dev/null || true
+    echo -e "${C_BLUE}🔄 Stopping any DHCP clients and releasing dynamic leases...${C_RESET}"
+    
+    # Kill and release dhclient / dhcpcd / systemd-networkd leases on the interface
+    dhclient -r "$IFACE" 2>/dev/null || true
+    killall dhclient 2>/dev/null || true
+    killall dhcpcd 2>/dev/null || true
+    systemctl stop systemd-networkd 2>/dev/null || true
+    systemctl disable systemd-networkd 2>/dev/null || true
+    systemctl stop NetworkManager 2>/dev/null || true
+    systemctl disable NetworkManager 2>/dev/null || true
 
-    if systemctl is-active --quiet slurmd 2>/dev/null; then
-        echo -e "${C_BLUE}🔄 Restarting SLURM worker daemon (slurmd)...${C_RESET}"
-        systemctl restart slurmd || true
-    fi
+    # Clean up DHCP lease cache files
+    rm -f /var/lib/dhcp/dhclient*.leases /var/lib/NetworkManager/*.lease 2>/dev/null || true
+
+    echo -e "${C_BLUE}🔄 Applying static network changes to $IFACE...${C_RESET}"
+    
+    # Flush all existing IP addresses (including secondary dynamic lease)
+    ip addr flush dev "$IFACE" 2>/dev/null || true
+    
+    # Assign the new static IP and default route immediately via iproute2
+    ip addr add "$NEW_IP/$NETMASK" dev "$IFACE" 2>/dev/null || true
+    ip link set dev "$IFACE" up 2>/dev/null || true
+    ip route add default via "$GATEWAY" dev "$IFACE" 2>/dev/null || true
+
+    # Restart networking service to synchronize persistent state
+    systemctl restart networking 2>/dev/null || ifreload -a 2>/dev/null || true
 fi
 
 echo -e "\n${C_GREEN}${C_BOLD}✅ Worknode successfully reconfigured to '$NEW_HOSTNAME' ($NEW_IP)!${C_RESET}\n"
