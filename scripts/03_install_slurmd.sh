@@ -106,11 +106,20 @@ if [ -n "$PAM_SLURM_LIB" ] && [ -f "$PAM_SLURM_LIB" ]; then
 fi
 
 if [ -f "$PAM_SSHD" ]; then
-    if ! grep -q "pam_slurm" "$PAM_SSHD"; then
-        # Insert pam_slurm_adopt right before common-auth to trust users who have an active job allocation
-        sed -i '1s/^/account sufficient pam_slurm_adopt.so action_unknown=deny action_adopt_failure=deny\n/' "$PAM_SSHD"
-        echo "   + Configured pam_slurm_adopt in $PAM_SSHD"
+    # Remove any previous/misplaced pam_slurm_adopt or pam_localuser entries so updates stay idempotent
+    sed -i '/pam_slurm_adopt/d; /pam_localuser/d' "$PAM_SSHD"
+
+    # Allow local admin users (root, cluster) cleanly via pam_localuser.so,
+    # and enforce active SLURM job adoption for domain/LDAP users via pam_slurm_adopt.so
+    if grep -q "^@include common-account" "$PAM_SSHD"; then
+        sed -i '/^@include common-account/a account sufficient pam_localuser.so\naccount required   pam_slurm_adopt.so action_unknown=deny action_adopt_failure=deny' "$PAM_SSHD"
+    else
+        cat << 'EOF' >> "$PAM_SSHD"
+account sufficient pam_localuser.so
+account required   pam_slurm_adopt.so action_unknown=deny action_adopt_failure=deny
+EOF
     fi
+    echo "   + Configured pam_localuser + pam_slurm_adopt in $PAM_SSHD"
 fi
 
 # 6. Deploy slurmd systemd service

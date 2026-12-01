@@ -121,6 +121,10 @@ mkdir -p /etc/ssh/sshd_config.d
 if [ -f "$WORK_DIR/files/60-lps-sshd.conf" ]; then
     cp "$WORK_DIR/files/60-lps-sshd.conf" /etc/ssh/sshd_config.d/60-lps-sshd.conf
 fi
+# Prevent macOS/remote SSH clients from pushing invalid LC_CTYPE=UTF-8 into Linux sessions
+if [ -f /etc/ssh/sshd_config ]; then
+    sed -i 's/^[[:space:]]*AcceptEnv/#AcceptEnv/' /etc/ssh/sshd_config
+fi
 
 # 8. Install Miniforge3 (Conda + Mamba) system-wide for all cluster users
 CONDA_DIR="${CONDA_DIR:-/opt/conda}"
