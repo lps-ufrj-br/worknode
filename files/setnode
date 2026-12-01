@@ -139,13 +139,21 @@ iface $IFACE inet static
     dns-search $DOMAIN
 EOF
 
-# Direct /etc/resolv.conf setup to guarantee DNS resolution without resolvconf package
+# Write persistent /etc/resolv.conf (break any tmpfs symlink & stop DHCP/resolved overwrites)
+if [ ! -f /.dockerenv ]; then
+    systemctl stop systemd-resolved dhcpcd 2>/dev/null || true
+    systemctl disable systemd-resolved dhcpcd 2>/dev/null || true
+fi
+if [ -L /etc/resolv.conf ]; then
+    rm -f /etc/resolv.conf
+fi
 cat <<EOF > /etc/resolv.conf
 search $DOMAIN
 nameserver 146.164.147.2
 nameserver 8.8.8.8
 nameserver 1.1.1.1
 EOF
+chmod 0644 /etc/resolv.conf
 
 # 6. Apply networking immediately
 # 6. Stop DHCP clients & Apply networking immediately

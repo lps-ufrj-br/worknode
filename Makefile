@@ -49,6 +49,7 @@ help: ## Display this help menu with instructions and available targets
 	@printf "  $(C_YELLOW)%-20s$(C_RESET) %s\n" "[Step 7] gpu-toolkit" "Configure NVIDIA Container Toolkit for Docker (optional if GPU)"
 	@echo ""
 	@echo "🔧 Administrative Utilities:"
+	@printf "  $(C_BLUE)%-20s$(C_RESET) %s\n" "resolv" "Write persistent static /etc/resolv.conf without touching IP/hostname"
 	@printf "  $(C_BLUE)%-20s$(C_RESET) %s\n" "setnode" "Run restricted utility to safely reconfigure Hostname and IP"
 	@printf "  $(C_BLUE)%-20s$(C_RESET) %s\n" "setfakeroot" "Re-sync Singularity fakeroot mappings for domain users"
 	@printf "  $(C_BLUE)%-20s$(C_RESET) %s\n" "setdockeruser" "Manage user access in the docker group (e.g. USER=joao)"
@@ -143,7 +144,15 @@ gpu-toolkit: check-root ## [Step 7] Configure NVIDIA Container Toolkit for Docke
 # ------------------------------------------------------------------------------
 # Administrative Utilities:
 # ------------------------------------------------------------------------------
-.PHONY: setnode setfakeroot fakeroot configure-singularity setdockeruser
+.PHONY: resolv setnode setfakeroot fakeroot configure-singularity setdockeruser
+resolv: check-root ## Write persistent static /etc/resolv.conf without touching IP/hostname
+	@systemctl stop systemd-resolved systemd-networkd NetworkManager dhcpcd 2>/dev/null || true
+	@systemctl disable systemd-resolved systemd-networkd NetworkManager dhcpcd 2>/dev/null || true
+	@[ -L /etc/resolv.conf ] && rm -f /etc/resolv.conf || true
+	@printf "search lps.ufrj.br\nnameserver 146.164.147.2\nnameserver 8.8.8.8\nnameserver 1.1.1.1\n" > /etc/resolv.conf
+	@chmod 0644 /etc/resolv.conf
+	@echo "✅ Persistent /etc/resolv.conf configured."
+
 setnode: check-root ## Run restricted utility to safely reconfigure Hostname and IP
 	@/usr/local/sbin/setnode
 
