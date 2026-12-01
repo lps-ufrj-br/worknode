@@ -28,8 +28,13 @@ echo "🔐 Installing Munge packages..."
 apt-get update -y
 apt-get install -y munge libmunge-dev libmunge2
 
+if [ ! -f "$SLURM_BUILD_DIR/munge.key" ] && [ ! -f /.dockerenv ]; then
+    echo "🔄 $SLURM_BUILD_DIR/munge.key not visible yet. Attempting to mount NFS shares..."
+    mount -a 2>/dev/null || true
+fi
+
 if [ -f "$SLURM_BUILD_DIR/munge.key" ]; then
-    echo "🔑 Copying munge.key from $SLURM_BUILD_DIR..."
+    echo "🔑 Copying cluster munge.key from $SLURM_BUILD_DIR..."
     cp "$SLURM_BUILD_DIR/munge.key" /etc/munge/munge.key
     chown munge:munge /etc/munge/munge.key
     chmod 400 /etc/munge/munge.key
@@ -38,10 +43,19 @@ if [ -f "$SLURM_BUILD_DIR/munge.key" ]; then
         systemctl restart munge || true
     fi
 else
-    echo "⚠️ $SLURM_BUILD_DIR/munge.key not found. Generating temporary local key..."
+    echo "=============================================================================="
+    echo "⚠️  WARNING: $SLURM_BUILD_DIR/munge.key was NOT found!"
+    echo "    A temporary local key will be kept, which WILL FAIL authentication"
+    echo "    against slurm-server until you copy the master key:"
+    echo "      sudo cp $SLURM_BUILD_DIR/munge.key /etc/munge/munge.key"
+    echo "      sudo chown munge:munge /etc/munge/munge.key && sudo chmod 400 /etc/munge/munge.key"
+    echo "      sudo systemctl restart munge slurmd"
+    echo "=============================================================================="
     if [ ! -f /etc/munge/munge.key ]; then
         mungekey --force 2>/dev/null || munge -n 2>/dev/null || true
     fi
+    chown munge:munge /etc/munge/munge.key 2>/dev/null || true
+    chmod 400 /etc/munge/munge.key 2>/dev/null || true
 fi
 
 # 2. Install SLURM Packages

@@ -42,10 +42,12 @@ echo "🔄 Updating package index and installing base packages..."
 apt-get update -y
 apt-get install -y \
     locales \
+    systemd-timesyncd \
     nfs-common \
+    ca-certificates \
     htop screen tmux rsync curl wget vim git pciutils \
     libpam-mkhomedir debconf-utils \
-    python3 python3-pip python3-venv python-is-python3
+    python3 python3-pip python3-venv python3-virtualenv python-is-python3
 
 # Configure and generate UTF-8 locales to prevent SSH setlocale warnings
 echo "🌐 Configuring system locales (en_US.UTF-8, pt_BR.UTF-8)..."
@@ -120,16 +122,58 @@ if [ -f "$WORK_DIR/files/60-lps-sshd.conf" ]; then
     cp "$WORK_DIR/files/60-lps-sshd.conf" /etc/ssh/sshd_config.d/60-lps-sshd.conf
 fi
 
-# 8. Configure NTP/systemd-timesyncd
-echo "⏰ Configuring time synchronization..."
+# 8. Install Miniforge3 (Conda + Mamba) system-wide for all cluster users
+CONDA_DIR="${CONDA_DIR:-/opt/conda}"
+echo "🐍 Installing Conda (Miniforge3) system-wide in $CONDA_DIR..."
+if [ ! -x "$CONDA_DIR/bin/conda" ]; then
+    ARCH="$(uname -m)"
+    MINIFORGE_INSTALLER="/tmp/Miniforge3-Linux-${ARCH}.sh"
+    MINIFORGE_URL="https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-${ARCH}.sh"
+    echo "   Downloading $MINIFORGE_URL..."
+    curl -fsSL "$MINIFORGE_URL" -o "$MINIFORGE_INSTALLER"
+    bash "$MINIFORGE_INSTALLER" -b -p "$CONDA_DIR"
+    rm -f "$MINIFORGE_INSTALLER"
+else
+    echo "   Conda already installed at $CONDA_DIR (skipping download)."
+fi
+
+# Configure Conda globally without auto-activating base (avoids interfering with system/Slurm Python)
+cat << 'EOF' > "$CONDA_DIR/.condarc"
+channels:
+  - conda-forge
+auto_activate_base: false
+EOF
+
+chmod -R a+rX "$CONDA_DIR"
+
+# Expose conda/mamba for login shells (/etc/profile.d) and non-interactive Slurm jobs (/usr/local/bin)
+cat << EOF > /etc/profile.d/conda.sh
+# System-wide Conda (Miniforge3) initialization
+if [ -f "$CONDA_DIR/etc/profile.d/conda.sh" ]; then
+    . "$CONDA_DIR/etc/profile.d/conda.sh"
+fi
+export PATH="$CONDA_DIR/condabin:\$PATH"
+EOF
+chmod 0644 /etc/profile.d/conda.sh
+
+ln -sf "$CONDA_DIR/condabin/conda" /usr/local/bin/conda
+if [ -x "$CONDA_DIR/condabin/mamba" ]; then
+    ln -sf "$CONDA_DIR/condabin/mamba" /usr/local/bin/mamba
+fi
+
+# 9. Configure NTP/systemd-timesyncd
+echo "⏰ Configuring time synchronization (systemd-timesyncd)..."
 if [ -f "$WORK_DIR/files/timesyncd.conf" ]; then
     mkdir -p /etc/systemd
     cp "$WORK_DIR/files/timesyncd.conf" /etc/systemd/timesyncd.conf
 fi
 
 if [ ! -f /.dockerenv ]; then
+    systemctl enable systemd-timesyncd 2>/dev/null || true
+    systemctl restart systemd-timesyncd 2>/dev/null || true
+    timedatectl set-ntp true 2>/dev/null || true
     systemctl restart nslcd || true
     systemctl restart ssh || systemctl restart sshd || true
 fi
 
-echo "✅ Base utilities, NFS, Kerberos, and LDAP installation completed successfully!"
+echo "✅ Base utilities, virtualenv, Conda, NFS, Kerberos, and LDAP installation completed successfully!"

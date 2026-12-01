@@ -20,6 +20,8 @@ GATEWAY="${GATEWAY:-10.1.1.1}"
 DNS_SERVERS="${DNS_SERVERS:-146.164.147.2 8.8.8.8 8.8.4.4}"
 DOMAIN="${DOMAIN:-lps.ufrj.br}"
 ADMIN_USER="${ADMIN_USER:-cluster}"
+SLURM_CONTROLLER_HOST="${SLURM_CONTROLLER_HOST:-slurm-server}"
+SLURM_CONTROLLER_IP="${SLURM_CONTROLLER_IP:-146.164.147.4}"
 
 echo "=============================================================================="
 echo "🌐 [Step 1/7] Configuring Worknode Network & Hostname (Debian 13)"
@@ -50,6 +52,9 @@ fi
 if ! grep -q "$NODE_IP.*$NODE_HOSTNAME" /etc/hosts; then
     echo -e "$NODE_IP\t$NODE_HOSTNAME.$DOMAIN\t$NODE_HOSTNAME" >> /etc/hosts
 fi
+if ! grep -q "$SLURM_CONTROLLER_IP.*$SLURM_CONTROLLER_HOST" /etc/hosts; then
+    echo -e "$SLURM_CONTROLLER_IP\t$SLURM_CONTROLLER_HOST.$DOMAIN\t$SLURM_CONTROLLER_HOST" >> /etc/hosts
+fi
 
 # 4. Generate Debian static networking (/etc/network/interfaces)
 echo "📡 Generating /etc/network/interfaces..."
@@ -67,6 +72,15 @@ iface $IFACE inet static
     gateway $GATEWAY
     dns-nameservers $DNS_SERVERS
     dns-search $DOMAIN
+EOF
+
+# Direct /etc/resolv.conf setup to guarantee DNS resolution without resolvconf package
+echo "🌐 Writing direct /etc/resolv.conf..."
+cat <<EOF > /etc/resolv.conf
+search $DOMAIN
+nameserver 146.164.147.2
+nameserver 8.8.8.8
+nameserver 1.1.1.1
 EOF
 
 # 5. Sudoers NOPASSWD setup for admin user

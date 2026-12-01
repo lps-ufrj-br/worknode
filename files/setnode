@@ -82,6 +82,8 @@ GATEWAY="${GATEWAY:-10.1.1.1}"
 NETMASK="${NETMASK:-24}"
 DNS_SERVERS="${DNS_SERVERS:-146.164.147.2 8.8.8.8 8.8.4.4}"
 DOMAIN="${DOMAIN:-lps.ufrj.br}"
+SLURM_CONTROLLER_HOST="${SLURM_CONTROLLER_HOST:-slurm-server}"
+SLURM_CONTROLLER_IP="${SLURM_CONTROLLER_IP:-146.164.147.4}"
 
 echo -e "\n${C_BOLD}Applying reconfiguration:${C_RESET}"
 echo -e "   Hostname : ${C_GREEN}$NEW_HOSTNAME${C_RESET} (previous: $CURR_HOSTNAME)"
@@ -99,11 +101,12 @@ fi
 
 # 3. Update /etc/hosts safely
 TEMP_HOSTS=$(mktemp)
-grep -v "$CURR_HOSTNAME" /etc/hosts | grep -v "$NEW_HOSTNAME" | grep -v "$NEW_IP" > "$TEMP_HOSTS" || true
+grep -Ev "(^127\.0\.0\.1|^127\.0\.1\.1|^::1|^ff02::|# The following lines are desirable|$CURR_HOSTNAME|$NEW_HOSTNAME|$NEW_IP|$SLURM_CONTROLLER_HOST)" /etc/hosts > "$TEMP_HOSTS" || true
 cat <<EOF >> "$TEMP_HOSTS"
 127.0.0.1       localhost
 127.0.1.1       $NEW_HOSTNAME.$DOMAIN    $NEW_HOSTNAME
 $NEW_IP         $NEW_HOSTNAME.$DOMAIN    $NEW_HOSTNAME
+$SLURM_CONTROLLER_IP    $SLURM_CONTROLLER_HOST.$DOMAIN    $SLURM_CONTROLLER_HOST
 
 # The following lines are desirable for IPv6 capable hosts
 ::1     localhost ip6-localhost ip6-loopback
@@ -134,6 +137,14 @@ iface $IFACE inet static
     gateway $GATEWAY
     dns-nameservers $DNS_SERVERS
     dns-search $DOMAIN
+EOF
+
+# Direct /etc/resolv.conf setup to guarantee DNS resolution without resolvconf package
+cat <<EOF > /etc/resolv.conf
+search $DOMAIN
+nameserver 146.164.147.2
+nameserver 8.8.8.8
+nameserver 1.1.1.1
 EOF
 
 # 6. Apply networking immediately
