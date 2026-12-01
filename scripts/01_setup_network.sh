@@ -107,11 +107,9 @@ if id "$ADMIN_USER" &>/dev/null; then
     chmod 0440 "/etc/sudoers.d/$ADMIN_USER"
 fi
 
-# 6. Deploy the setnode administrative tool
-if [ -f "$WORK_DIR/files/setnode" ]; then
-    cp "$WORK_DIR/files/setnode" /usr/local/sbin/setnode
-    chmod 0700 /usr/local/sbin/setnode
-    chown root:root /usr/local/sbin/setnode
+# 6. Deploy administrative CLI tools (including setnode) via 08_setup_tools.sh
+if [ -x "$SCRIPT_DIR/08_setup_tools.sh" ]; then
+    "$SCRIPT_DIR/08_setup_tools.sh"
 fi
 
 # 7. Stop DHCP clients & Apply networking immediately if not in container

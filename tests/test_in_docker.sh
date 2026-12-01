@@ -138,6 +138,24 @@ run_step_05() {
     return 1
 }
 
+run_step_08() {
+    echo -e "\n${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
+    echo -e "${C_BOLD}🧪 Testing Step 08: Administrative Tools (setnode, setfakeroot, setdockeruser)${C_RESET}"
+    echo -e "${C_BOLD}------------------------------------------------------------------------------${C_RESET}"
+    if ./scripts/08_setup_tools.sh; then
+        if [ -x /usr/local/sbin/setnode ] \
+            && [ -x /usr/local/sbin/setfakeroot ] \
+            && [ -x /usr/local/sbin/setdockeruser ] \
+            && [ -L /usr/local/sbin/configure-singularity ] \
+            && [ -L /usr/local/sbin/add-docker-user ]; then
+            TEST_RESULTS+=("${C_GREEN}[✓] Step 08: Administrative CLI Tools .................. PASSED${C_RESET}")
+            return 0
+        fi
+    fi
+    TEST_RESULTS+=("${C_RED}[✗] Step 08: Administrative CLI Tools .................. FAILED${C_RESET}")
+    return 1
+}
+
 case "$STEP" in
     01|network)
         run_step_01 || true
@@ -155,16 +173,20 @@ case "$STEP" in
     05|docker)
         run_step_05 || true
         ;;
+    08|tools|setup-tools)
+        run_step_08 || true
+        ;;
     all)
         run_step_01 || true
         run_step_02 || true
         run_step_03 || true
         run_step_04 || true
         run_step_05 || true
+        run_step_08 || true
         ;;
     *)
         echo -e "${C_RED}❌ Unknown test target: $STEP${C_RESET}"
-        echo -e "Available targets: 01, 02, 03, 04, 05, all, shell"
+        echo -e "Available targets: 01, 02, 03, 04, 05, 08, all, shell"
         exit 1
         ;;
 esac

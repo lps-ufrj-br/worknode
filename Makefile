@@ -36,7 +36,8 @@ help: ## Display this help menu with instructions and available targets
 	@echo "🛠️  LPS Worknode (Caloba Compute Worker) - Debian 13 Installation & Setup"
 	@echo "=============================================================================="
 	@echo "🚀 Main Operations:"
-	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "install" "Interactive automated installation (steps 1 through 7)"
+	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "install" "Interactive automated installation (steps 1 through 8)"
+	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "setup-tools" "Install/update all CLI tools from files/tools/ to /usr/local/sbin"
 	@printf "  $(C_CYAN)%-20s$(C_RESET) %s\n" "reboot" "Reboot machine to apply kernel and system service updates"
 	@echo ""
 	@echo "📋 Step-by-Step Installation:"
@@ -47,6 +48,7 @@ help: ## Display this help menu with instructions and available targets
 	@printf "  $(C_GREEN)%-20s$(C_RESET) %s\n" "[Step 5] docker" "Install Docker CE, configure log rotation & cleanup service"
 	@printf "  $(C_YELLOW)%-20s$(C_RESET) %s\n" "[Step 6] cuda" "Install NVIDIA Drivers & CUDA Toolkit (optional if GPU)"
 	@printf "  $(C_YELLOW)%-20s$(C_RESET) %s\n" "[Step 7] gpu-toolkit" "Configure NVIDIA Container Toolkit for Docker (optional if GPU)"
+	@printf "  $(C_GREEN)%-20s$(C_RESET) %s\n" "[Step 8] setup-tools" "Deploy/update setnode, setfakeroot, setdockeruser & future tools"
 	@echo ""
 	@echo "🔧 Administrative Utilities:"
 	@printf "  $(C_BLUE)%-20s$(C_RESET) %s\n" "resolv" "Write persistent static /etc/resolv.conf without touching IP/hostname"
@@ -96,6 +98,7 @@ install: check-root ## Run the complete setup sequentially (Steps 1 to 7)
 	@./$(SCRIPTS_DIR)/05_install_docker.sh
 	@./$(SCRIPTS_DIR)/06_install_cuda.sh
 	@./$(SCRIPTS_DIR)/07_configure_gpu_toolkit.sh
+	@./$(SCRIPTS_DIR)/08_setup_tools.sh
 	@echo ""
 	@echo "=============================================================================="
 	@echo "🎉 Worknode installation complete! Please reboot (sudo make reboot)."
@@ -144,7 +147,10 @@ gpu-toolkit: check-root ## [Step 7] Configure NVIDIA Container Toolkit for Docke
 # ------------------------------------------------------------------------------
 # Administrative Utilities:
 # ------------------------------------------------------------------------------
-.PHONY: resolv setnode setfakeroot fakeroot configure-singularity setdockeruser
+.PHONY: setup-tools resolv setnode setfakeroot fakeroot configure-singularity setdockeruser
+setup-tools: check-root ## [Step 8] Deploy/update all CLI tools from files/tools/ to /usr/local/sbin
+	@./$(SCRIPTS_DIR)/08_setup_tools.sh
+
 resolv: check-root ## Write persistent static /etc/resolv.conf without touching IP/hostname
 	@systemctl stop systemd-resolved systemd-networkd NetworkManager dhcpcd 2>/dev/null || true
 	@systemctl disable systemd-resolved systemd-networkd NetworkManager dhcpcd 2>/dev/null || true
@@ -157,22 +163,16 @@ resolv: check-root ## Write persistent static /etc/resolv.conf without touching 
 	@echo "✅ Persistent /etc/resolv.conf configured and locked (chattr +i)."
 
 setnode: check-root ## Run restricted utility to safely reconfigure Hostname and IP
+	@if [ ! -x /usr/local/sbin/setnode ]; then ./$(SCRIPTS_DIR)/08_setup_tools.sh; fi
 	@/usr/local/sbin/setnode
 
 setfakeroot: check-root ## Synchronize Singularity fakeroot for all domain users
-	@if [ -x /usr/local/sbin/setfakeroot ]; then \
-		/usr/local/sbin/setfakeroot; \
-	else \
-		./$(SCRIPTS_DIR)/04_install_singularity.sh; \
-	fi
+	@if [ ! -x /usr/local/sbin/setfakeroot ]; then ./$(SCRIPTS_DIR)/08_setup_tools.sh; fi
+	@/usr/local/sbin/setfakeroot
 
 setdockeruser: check-root ## Add a user to the docker group (e.g. make setdockeruser USER=joao)
-	@if [ -x /usr/local/sbin/setdockeruser ]; then \
-		/usr/local/sbin/setdockeruser $(USER); \
-	else \
-		./$(SCRIPTS_DIR)/05_install_docker.sh; \
-		/usr/local/sbin/setdockeruser $(USER); \
-	fi
+	@if [ ! -x /usr/local/sbin/setdockeruser ]; then ./$(SCRIPTS_DIR)/08_setup_tools.sh; fi
+	@/usr/local/sbin/setdockeruser $(USER)
 
 fakeroot: setfakeroot ## [ALIAS] Alias for setfakeroot
 configure-singularity: setfakeroot ## [ALIAS] Alias for setfakeroot

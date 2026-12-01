@@ -68,13 +68,9 @@ if id "$ADMIN_USER" &>/dev/null; then
     usermod -aG docker "$ADMIN_USER"
 fi
 
-# 4. Deploy administrative utility setdockeruser (/usr/local/sbin/setdockeruser)
-echo "🚀 Deploying restricted administrative tool /usr/local/sbin/setdockeruser..."
-if [ -f "$WORK_DIR/files/setdockeruser" ]; then
-    cp "$WORK_DIR/files/setdockeruser" /usr/local/sbin/setdockeruser
-    chmod 0700 /usr/local/sbin/setdockeruser
-    chown root:root /usr/local/sbin/setdockeruser
-    ln -sf /usr/local/sbin/setdockeruser /usr/local/sbin/add-docker-user
+# 4. Deploy administrative tools (including setdockeruser) via 08_setup_tools.sh
+if [ -x "$SCRIPT_DIR/08_setup_tools.sh" ]; then
+    "$SCRIPT_DIR/08_setup_tools.sh"
 fi
 
 # 5. Reboot cleanup service

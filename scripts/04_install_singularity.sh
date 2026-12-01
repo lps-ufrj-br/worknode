@@ -119,13 +119,9 @@ else
     exit 1
 fi
 
-# 6. Deploy administrative tool setfakeroot (/usr/local/sbin/setfakeroot)
-echo "🚀 Deploying restricted administrative tool /usr/local/sbin/setfakeroot..."
-if [ -f "$WORK_DIR/files/setfakeroot" ]; then
-    cp "$WORK_DIR/files/setfakeroot" /usr/local/sbin/setfakeroot
-    chmod 0700 /usr/local/sbin/setfakeroot
-    chown root:root /usr/local/sbin/setfakeroot
-    ln -sf /usr/local/sbin/setfakeroot /usr/local/sbin/configure-singularity
+# 6. Deploy administrative tools (including setfakeroot) via 08_setup_tools.sh
+if [ -x "$SCRIPT_DIR/08_setup_tools.sh" ]; then
+    "$SCRIPT_DIR/08_setup_tools.sh"
 fi
 
 # 7. Run fakeroot synchronization for current domain users
